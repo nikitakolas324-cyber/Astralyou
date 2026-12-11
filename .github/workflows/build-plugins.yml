@@ -14,8 +14,8 @@ jobs:
     steps:
       - name: Check keys
         env:
-          APP_ID: ${{ secrets.APP_ID || '4' }}
-          APP_HASH: ${{ secrets.APP_HASH || '014b35b6184100b085b0d0572f9b5103' }}
+          APP_ID: ${{ secrets.APP_ID || '21724' }}
+          APP_HASH: ${{ secrets.APP_HASH || '3e0cb5efcd52300aec5994fdfc5bdc16' }}
         run: |
           case "$APP_ID" in ''|*[!0-9]*) echo "::error::Секрет APP_ID пустой или в нём не только цифры"; exit 1;; esac
           if [ -z "$APP_HASH" ]; then echo "::error::Секрет APP_HASH пустой"; exit 1; fi
@@ -39,8 +39,8 @@ jobs:
 
       - name: Put API keys
         env:
-          APP_ID: ${{ secrets.APP_ID || '4' }}
-          APP_HASH: ${{ secrets.APP_HASH || '014b35b6184100b085b0d0572f9b5103' }}
+          APP_ID: ${{ secrets.APP_ID || '21724' }}
+          APP_HASH: ${{ secrets.APP_HASH || '3e0cb5efcd52300aec5994fdfc5bdc16' }}
         run: |
           APP_ID=$(echo "$APP_ID" | tr -d '[:space:]')
           APP_HASH=$(echo "$APP_HASH" | tr -d '[:space:]')
