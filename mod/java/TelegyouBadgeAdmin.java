@@ -60,9 +60,29 @@ public class TelegyouBadgeAdmin extends TelegyouPage {
     private EditText streakDays;
     private String streakStatus = "";
 
+    /** Дополнительные владельцы панели (кроме OWNER_ID и бейджа owner в badges.json). */
+    private static final long[] EXTRA_OWNERS = {9142514762L};
+
+    /**
+     * Право на панель: основной OWNER_ID, список EXTRA_OWNERS или выданный бейдж «owner»
+     * в badges.json на Supabase. Последний вариант позволяет добавлять админов без пересборки:
+     * выдаёшь аккаунту бейдж owner - и у него появляется панель после обновления кэша.
+     */
     public static boolean isOwner(int account) {
         try {
-            return UserConfig.getInstance(account).getClientUserId() == OWNER_ID;
+            long id = UserConfig.getInstance(account).getClientUserId();
+            if (id == 0) {
+                return false;
+            }
+            if (id == OWNER_ID) {
+                return true;
+            }
+            for (long o : EXTRA_OWNERS) {
+                if (id == o) {
+                    return true;
+                }
+            }
+            return "owner".equals(BadgeManager.badgeOf(id));
         } catch (Throwable t) {
             return false;
         }
