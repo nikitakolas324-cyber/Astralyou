@@ -104,7 +104,9 @@ public class TelegyouKeyFragment extends TelegyouPage {
             @Override
             public void onClick(View v) {
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/" + AstralyouLicense.BOT_USERNAME)));
+                    if (getParentActivity() != null) {
+                        getParentActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/" + AstralyouLicense.BOT_USERNAME)));
+                    }
                 } catch (Throwable ignored) {
                 }
             }
@@ -158,7 +160,7 @@ public class TelegyouKeyFragment extends TelegyouPage {
                 AndroidUtilities.runOnUIThread(new Runnable() {
                     @Override
                     public void run() {
-                        if (getParentFragment() == null) {
+                        if (getParentActivity() == null) {
                             return;
                         }
                         info.setText(statusText(c) + (ok ? "" : "\n" + err));
@@ -193,8 +195,8 @@ public class TelegyouKeyFragment extends TelegyouPage {
     }
 
     @Override
-    public boolean onFragmentDestroy() {
+    public void onFragmentDestroy() {
         AstralyouLicense.removeListener(tick);
-        return super.onFragmentDestroy();
+        super.onFragmentDestroy();
     }
 }
