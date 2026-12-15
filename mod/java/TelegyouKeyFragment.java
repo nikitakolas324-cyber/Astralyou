@@ -1,5 +1,6 @@
 package org.telegram.ui;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -22,19 +23,19 @@ import org.telegram.messenger.UserConfig;
 import java.util.ArrayList;
 
 /**
- * Astralyou: единая вкладка «Ключ доступа» + визуал профиля.
- * Ники добавляются по одному чипами (✕ удаляет), номер-коллекция 888…
- * с ценой в TON, визуальный Premium. Всё живёт на lg_visual, гейт — ключ.
+ * Astralyou: единая вкладка «Ключ доступа» + визуал (ники с ценами, коллекционный
+ * номер с ценой, premium). Ники добавляются по одному чипсом; тап по чипу —
+ * изменить цену, длинный тап — удалить.
  */
 public class TelegyouKeyFragment extends TelegyouPage {
 
     private TextView info, vstate;
-    private EditText keyInput;
-    private volatile boolean busy;
-    private EditText unDraft, phField, priceField;
+    private EditText keyInput, unDraft, priceDraft, phField, phPrice;
     private LinearLayout chips;
     private TextView premBtn;
-    private final ArrayList<String> nickList = new ArrayList<>();
+    private volatile boolean busy;
+    private final ArrayList<String> names = new ArrayList<>();
+    private final ArrayList<Long> prices = new ArrayList<>();
     private boolean premium;
 
     @Override
@@ -45,9 +46,7 @@ public class TelegyouKeyFragment extends TelegyouPage {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            if (info != null) {
-                info.setText(statusText(info.getContext()));
-            }
+            if (info != null) info.setText(statusText(info.getContext()));
         }
     };
 
@@ -78,12 +77,13 @@ public class TelegyouKeyFragment extends TelegyouPage {
         final long uid = UserConfig.getInstance(currentAccount).getClientUserId();
         boolean has = AstralyouLicense.has(c);
 
+        // ---------- key ----------
         LinearLayout kc = TelegyouUi.card(c);
         kc.addView(TelegyouUi.text(c, TelegyouLang.t("Лицензия Astralyou"), 19, Color.WHITE, true), mgn(2, 16, 2, 4));
         info = TelegyouUi.text(c, statusText(c), 14, 0xCCFFFFFF, false);
         kc.addView(info, mgn(0, 0, 0, 10));
         if (!has) {
-            keyInput = input(c, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS, TelegyouLang.t("XXXXX-XXXXX-XXXXX"), null, false);
+            keyInput = input(c, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS, TelegyouLang.t("XXXXX-XXXXX-XXXXX"), null);
             kc.addView(keyInput, mgn(0, 0, 0, 10));
             LinearLayout row = hrow(c);
             row.addView(btn(c, TelegyouLang.t("Активировать"), true, v -> doActivate(c)), weight(8));
@@ -99,21 +99,23 @@ public class TelegyouKeyFragment extends TelegyouPage {
             kc.addView(row, mgn(0, 0, 0, 2));
         }
         list.addView(kc, TelegyouUi.matchWrap());
-        if (!has) {
-            return;
-        }
+        if (!has) return;
 
-        // ================= визуал =================
+        // ---------- visual ----------
         list.addView(TelegyouUi.section(c, TelegyouLang.t("Как тебя видят другие")), mgn(16, 18, 16, 6));
         LinearLayout vc = TelegyouUi.card(c);
 
         vc.addView(TelegyouUi.text(c, TelegyouLang.t("Виртуальные ники"), 13, 0xB3FFFFFF, false), mgn(0, 14, 0, 4));
+        unDraft = input(c, InputType.TYPE_CLASS_TEXT, TelegyouLang.t("ник"), null);
+        priceDraft = input(c, InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "TON", null);
         LinearLayout addRow = hrow(c);
-        unDraft = input(c, InputType.TYPE_CLASS_TEXT, TelegyouLang.t("ник, потом «+»"), null, false);
-        LinearLayout.LayoutParams gw = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        gw.rightMargin = TelegyouUi.dp(8);
-        addRow.addView(unDraft, gw);
-        addRow.addView(btn(c, "+", true, v -> addNick()), new LinearLayout.LayoutParams(TelegyouUi.dp(56), LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams g1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f);
+        g1.rightMargin = TelegyouUi.dp(6);
+        addRow.addView(unDraft, g1);
+        LinearLayout.LayoutParams g2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        g2.rightMargin = TelegyouUi.dp(6);
+        addRow.addView(priceDraft, g2);
+        addRow.addView(btn(c, "+", true, v -> addNick()), new LinearLayout.LayoutParams(TelegyouUi.dp(52), LinearLayout.LayoutParams.WRAP_CONTENT));
         vc.addView(addRow, mgn(0, 0, 0, 8));
 
         HorizontalScrollView hs = new HorizontalScrollView(c);
@@ -124,11 +126,15 @@ public class TelegyouKeyFragment extends TelegyouPage {
         vc.addView(hs, mgn(0, 0, 0, 10));
 
         vc.addView(TelegyouUi.text(c, TelegyouLang.t("Коллекционный номер (888…)"), 13, 0xB3FFFFFF, false), mgn(0, 2, 0, 4));
-        phField = input(c, InputType.TYPE_CLASS_PHONE, "888 123 45 67", AstralyouVisual.getSelfPhone(currentAccount, uid), false);
-        vc.addView(phField, mgn(0, 0, 0, 8));
-        priceField = input(c, InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, TelegyouLang.t("цена в TON (в карточке)"),
-                AstralyouVisual.getSelfPrice(currentAccount, uid) > 0 ? trim0(AstralyouVisual.nanoToTon(AstralyouVisual.getSelfPrice(currentAccount, uid))) : null, false);
-        vc.addView(priceField, mgn(0, 0, 0, 10));
+        phField = input(c, InputType.TYPE_CLASS_PHONE, "888 123 45 67", AstralyouVisual.getSelfPhone(currentAccount, uid));
+        phPrice = input(c, InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, TelegyouLang.t("цена TON"),
+                AstralyouVisual.getSelfPrice(currentAccount, uid) > 0 ? trim0(AstralyouVisual.nanoToTon(AstralyouVisual.getSelfPrice(currentAccount, uid))) : null);
+        LinearLayout phRow = hrow(c);
+        LinearLayout.LayoutParams g3 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f);
+        g3.rightMargin = TelegyouUi.dp(6);
+        phRow.addView(phField, g3);
+        phRow.addView(phPrice, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        vc.addView(phRow, mgn(0, 0, 0, 10));
 
         premium = AstralyouVisual.getSelfPremium(currentAccount, uid);
         premBtn = btn(c, (premium ? "★ " : "☆ ") + TelegyouLang.t("Визуальный Premium"), premium, v -> {
@@ -141,14 +147,15 @@ public class TelegyouKeyFragment extends TelegyouPage {
         LinearLayout row2 = hrow(c);
         row2.addView(btn(c, TelegyouLang.t("Сохранить"), true, v -> saveVisual(c, uid)), weight(8));
         row2.addView(btn(c, TelegyouLang.t("Сбросить всё"), false, v -> {
-            nickList.clear();
+            names.clear();
+            prices.clear();
             AstralyouVisual.clearSelf(currentAccount, uid);
             phField.setText("");
-            priceField.setText("");
+            phPrice.setText("");
             premium = false;
             premBtn.setText("☆ " + TelegyouLang.t("Визуальный Premium"));
             premBtn.setBackground(TelegyouUi.glass(23));
-            renderChips(c);
+            renderChips(unDraft.getContext());
             vstate.setText(TelegyouLang.t("Сброшено"));
         }), weight(0));
         vc.addView(row2, mgn(0, 0, 0, 6));
@@ -156,18 +163,19 @@ public class TelegyouKeyFragment extends TelegyouPage {
         vc.addView(vstate, mgn(0, 0, 0, 6));
         list.addView(vc, TelegyouUi.matchWrap());
 
-        TextView hint = TelegyouUi.text(c, TelegyouLang.t("Ник добавляется по одному: вписал — «+». Тап по чипу «✕» убирает. Собеседники с Astralyou и активным ключом видят: главный ник, список «Юзернейм также», синий номер 888 с карточкой и ценой TON, звезду премиума."),
+        TextView hint = TelegyouUi.text(c, TelegyouLang.t("Ник + цена (можно 0) → «+» — добавился в список. Тап по нику — изменить цену, долгий тап — удалить. Первый ник главный, остальные в «Юзернейм также». Номер 888… светится синим и открывает карточку с ценой, как номер с Fragment. Друг видит изменения со второго открытия профиля."),
                 13, 0x80FFFFFF, false);
         hint.setLineSpacing(AndroidUtilities.dp(2), 1f);
         list.addView(hint, mgn(6, 12, 6, 26));
 
-        // заполняем чипы сохранённым
-        ArrayList<String> saved = new ArrayList<>();
-        for (String p0 : AstralyouVisual.usernames(uid, currentAccount)) {
-            saved.add(p0);
+        // подтянуть сохранённое в чипсы
+        names.clear();
+        prices.clear();
+        String[] all = AstralyouVisual.usernames(uid, currentAccount);
+        for (String n0 : all) {
+            names.add(n0);
+            prices.add(AstralyouVisual.usernamePrice(uid, currentAccount, n0));
         }
-        nickList.clear();
-        nickList.addAll(saved);
         renderChips(c);
     }
 
@@ -176,44 +184,74 @@ public class TelegyouKeyFragment extends TelegyouPage {
         return Math.abs(d - l) < 0.0001 ? String.valueOf(l) : String.valueOf(Math.round(d * 100) / 100.0);
     }
 
+    private long parseTon(EditText e) {
+        try {
+            double d = Double.parseDouble(e.getText().toString().replace(",", ".").trim());
+            return AstralyouVisual.tonToNano(Math.max(0, d));
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     private void renderChips(Context c) {
         chips.removeAllViews();
-        if (nickList.isEmpty()) {
+        if (names.isEmpty()) {
             TextView empty = TelegyouUi.text(c, TelegyouLang.t("пока пусто"), 13, 0x66FFFFFF, false);
             chips.addView(empty, mgn(2, 6, 2, 6));
             return;
         }
-        for (int i = 0; i < nickList.size(); i++) {
+        for (int i = 0; i < names.size(); i++) {
             final int idx = i;
-            TextView chip = TelegyouUi.text(c, (i == 0 ? "@" : "") + nickList.get(i) + "   ✕", 14, Color.WHITE, true);
+            long p = prices.size() > idx ? prices.get(idx) : 0;
+            String label = (i == 0 ? "@" : "") + names.get(idx) + (p > 0 ? "  " + trim0(AstralyouVisual.nanoToTon(p)) + " TON" : "") + "   ✕";
+            TextView chip = TelegyouUi.text(c, label, 14, Color.WHITE, true);
             chip.setBackground(TelegyouUi.glass(16));
             chip.setPadding(TelegyouUi.dp(14), TelegyouUi.dp(9), TelegyouUi.dp(12), TelegyouUi.dp(9));
+            final Context cc = c;
             chip.setOnClickListener(v -> {
-                nickList.remove(idx);
-                renderChips(chip.getContext());
+                EditText ed = new EditText(cc);
+                ed.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                ed.setText(trim0(AstralyouVisual.nanoToTon(prices.get(idx))));
+                new AlertDialog.Builder(cc, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                    .setTitle("@" + names.get(idx) + " — " + TelegyouLang.t("цена TON"))
+                    .setView(ed)
+                    .setPositiveButton(android.R.string.ok, (d2, w) -> {
+                        try {
+                            double dd = Double.parseDouble(ed.getText().toString().replace(",", "."));
+                            prices.set(idx, AstralyouVisual.tonToNano(Math.max(0, dd)));
+                        } catch (Throwable ignored) {
+                        }
+                        renderChips(cc);
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
             });
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-            p.rightMargin = TelegyouUi.dp(6);
-            chips.addView(chip, p);
+            chip.setOnLongClickListener(v -> {
+                names.remove(idx);
+                if (idx < prices.size()) prices.remove(idx);
+                renderChips(cc);
+                return true;
+            });
+            LinearLayout.LayoutParams pr2 = new LinearLayout.LayoutParams(-2, -2);
+            pr2.rightMargin = TelegyouUi.dp(6);
+            chips.addView(chip, pr2);
         }
-    }
-
-    private boolean validNick(String s) {
-        return s != null && s.matches("[a-z0-9_]{3,32}");
     }
 
     private void addNick() {
         String s = unDraft.getText().toString().trim().replaceFirst("^@", "").toLowerCase();
-        if (!validNick(s)) {
+        if (!s.matches("[a-z0-9_]{3,32}")) {
             vstate.setText(TelegyouLang.t("Ник: 3–32, латиница, цифры, _"));
             return;
         }
-        if (nickList.contains(s)) {
+        if (names.contains(s)) {
             vstate.setText(TelegyouLang.t("Уже в списке"));
             return;
         }
-        nickList.add(s);
+        names.add(s);
+        prices.add(parseTon(priceDraft));
         unDraft.setText("");
+        priceDraft.setText("");
         renderChips(unDraft.getContext());
         vstate.setText("");
     }
@@ -225,41 +263,23 @@ public class TelegyouKeyFragment extends TelegyouPage {
             vstate.setText(TelegyouLang.t("Коллекционный номер должен начинаться с 888"));
             return;
         }
-        double pr = 0;
-        try {
-            pr = Double.parseDouble(priceField.getText().toString().replace(",", ".").trim());
-        } catch (Throwable ignored) {
-        }
-        if (pr < 0 || pr > 1000000) {
-            vstate.setText(TelegyouLang.t("Цена 0…1000000 TON"));
-            return;
-        }
-        StringBuilder joined = new StringBuilder();
-        for (String n : nickList) {
-            if (joined.length() > 0) joined.append('\n');
-            joined.append(n);
-        }
-        AstralyouVisual.setSelf(currentAccount, uid, joined.toString(), ph, AstralyouVisual.tonToNano(pr), premium);
+        String[] arr = names.toArray(new String[0]);
+        long[] pr = new long[prices.size()];
+        for (int i = 0; i < pr.length; i++) pr[i] = prices.get(i);
+        AstralyouVisual.setSelf(currentAccount, uid, arr, pr, ph, parseTon(phPrice), premium);
         vstate.setText(TelegyouLang.t("Сохранено и отправлено на сервер"));
     }
 
     private void doActivate(final Context c) {
-        if (busy) {
-            return;
-        }
+        if (busy) return;
         busy = true;
         info.setText(TelegyouLang.t("Активируем…"));
         AstralyouLicense.activate(c, keyInput.getText().toString(), (ok, err) -> {
             busy = false;
             AndroidUtilities.runOnUIThread(() -> {
-                if (getParentActivity() == null) {
-                    return;
-                }
-                if (ok) {
-                    rebuild();
-                } else {
-                    info.setText(statusText(c) + "\n" + err);
-                }
+                if (getParentActivity() == null) return;
+                if (ok) rebuild();
+                else info.setText(statusText(c) + "\n" + err);
             });
         });
     }
@@ -279,24 +299,22 @@ public class TelegyouKeyFragment extends TelegyouPage {
         return l;
     }
 
-    private LinearLayout.LayoutParams weight(int margin) {
+    private LinearLayout.LayoutParams weight(int m) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        p.rightMargin = TelegyouUi.dp(margin);
+        p.rightMargin = TelegyouUi.dp(m);
         return p;
     }
 
-    private EditText input(Context c, int type, String hint, String val, boolean pass) {
+    private EditText input(Context c, int type, String hint, String val) {
         EditText e = new EditText(c);
         e.setHint(hint);
         e.setTextColor(Color.WHITE);
         e.setHintTextColor(0x80FFFFFF);
         e.setSingleLine(true);
-        e.setInputType(pass ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD) : type);
+        e.setInputType(type);
         e.setBackground(TelegyouUi.glass(18));
-        e.setPadding(TelegyouUi.dp(16), TelegyouUi.dp(12), TelegyouUi.dp(16), TelegyouUi.dp(12));
-        if (val != null && val.length() > 0) {
-            e.setText(val);
-        }
+        e.setPadding(TelegyouUi.dp(14), TelegyouUi.dp(12), TelegyouUi.dp(14), TelegyouUi.dp(12));
+        if (val != null && val.length() > 0) e.setText(val);
         return e;
     }
 

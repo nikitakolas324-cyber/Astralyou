@@ -62,26 +62,54 @@ public class AstralyouVisual {
         return l.length > 0 ? l[0] : null;
     }
 
-    /** Все виртуальные ники: главный + «также». */
+    /** Все виртуальные ники: главный + «также». Сначала JSON-список, потом старый формат. */
     public static String[] usernames(long userId, int account) {
-        String s = str(userId, account, "primary_username");
-        if (s == null) return new String[0];
-        String[] raw = s.split("\n");
         ArrayList<String> out = new ArrayList<>();
-        for (String p0 : raw) {
-            String p = p0 == null ? "" : p0.trim().replaceFirst("^@", "").toLowerCase();
-            if (p.matches("[a-z0-9_]{3,32}")) out.add(p);
+        String j = str(userId, account, "nicklist");
+        if (j != null && j.length() > 0 && j.charAt(0) == '[') {
+            try {
+                org.json.JSONArray a = new org.json.JSONArray(j);
+                for (int i = 0; i < a.length(); i++) {
+                    String n = a.optJSONObject(i) == null ? "" : a.optJSONObject(i).optString("n", "");
+                    if (n.matches("[a-z0-9_]{3,32}")) out.add(n);
+                }
+            } catch (Throwable ignored) {
+            }
         }
-        String[] r = new String[out.size()];
-        return out.toArray(r);
+        if (out.isEmpty()) {
+            String s0 = str(userId, account, "primary_username");
+            if (s0 != null) {
+                for (String p0 : s0.split("\n")) {
+                    String pp = p0 == null ? "" : p0.trim().replaceFirst("^@", "").toLowerCase();
+                    if (pp.matches("[a-z0-9_]{3,32}")) out.add(pp);
+                }
+            }
+        }
+        return out.toArray(new String[0]);
     }
 
+    /** Цена ника в nanoTON (0 = не задана). */
+    public static long usernamePrice(long userId, int account, String nick) {
+        if (nick == null) return 0;
+        String j = str(userId, account, "nicklist");
+        if (j == null || j.length() == 0) return 0;
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(j);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null && nick.equalsIgnoreCase(o.optString("n", ""))) return o.optLong("p", 0);
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    /** Полный список ников как TL-объекты (главный тоже — строка «Юзернейм также» сама его отфильтрует). */
     public static ArrayList<TLRPC.TL_username> usernameObjs(long userId, int account) {
         ArrayList<TLRPC.TL_username> list = new ArrayList<>();
-        String[] all = usernames(userId, account);
-        for (int i = 1; i < all.length; i++) {
+        for (String n : usernames(userId, account)) {
             TLRPC.TL_username u = new TLRPC.TL_username();
-            u.username = all[i];
+            u.username = n;
             u.active = true;
             u.editable = false;
             list.add(u);
@@ -136,10 +164,28 @@ public class AstralyouVisual {
 
     // ---------- своё ----------
 
-    /** usernames — уже склеенный через \n список. */
-    public static void setSelf(int account, long userId, String usernames, String phone, long priceNano, boolean premium) {
+    /** names — массив имён, prices — параллельный массив цен (nanoTON), или null. */
+    public static void setSelf(int account, long userId, String[] names, long[] prices, String phone, long priceNano, boolean premium) {
+        String json = "[]";
+        try {
+            org.json.JSONArray a = new org.json.JSONArray();
+            for (int i = 0; i < names.length; i++) {
+                JSONObject o = new JSONObject();
+                o.put("n", names[i]);
+                o.put("p", prices != null && i < prices.length ? prices[i] : 0L);
+                a.put(o);
+            }
+            json = a.toString();
+        } catch (Throwable ignored) {
+        }
         SharedPreferences.Editor e = local(account).edit();
-        e.putString("v_" + userId + "_primary_username", usernames == null ? "" : usernames);
+        e.putString("v_" + userId + "_nicklist", json);
+        StringBuilder legacy = new StringBuilder();
+        for (String n0 : names) {
+            if (legacy.length() > 0) legacy.append('\n');
+            legacy.append(n0);
+        }
+        e.putString("v_" + userId + "_primary_username", legacy.toString());
         e.putString("v_" + userId + "_collectibleNumber", phone == null ? "" : phone);
         e.putLong("v_" + userId + "_price", priceNano);
         e.putBoolean("v_" + userId + "_premium", premium);
@@ -159,8 +205,29 @@ public class AstralyouVisual {
         push(account, userId);
     }
 
-    public static String getSelfUsernamesRaw(int account, long userId) {
-        return local(account).getString("v_" + userId + "_primary_username", "");
+    /** строка "a, b, c" для поля инпута */
+    public static String joinNames(int account, long userId) {
+        StringBuilder sb = new StringBuilder();
+        for (String n : usernames(userId, account)) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(n);
+        }
+        return sb.toString();
+    }
+
+    private static String localRawNames(int account, long userId) {
+        String j = local(account).getString("v_" + userId + "_nicklist", "[]");
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(j);
+            org.json.JSONArray out = new org.json.JSONArray();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null && o.optString("n", "").matches("[a-z0-9_]{3,32}")) out.put(o);
+            }
+            return out.toString();
+        } catch (Throwable t) {
+            return "[]";
+        }
     }
 
     public static String getSelfPhone(int account, long userId) {
@@ -184,13 +251,14 @@ public class AstralyouVisual {
     }
 
     public static void clearSelf(int account, long userId) {
-        setSelf(account, userId, "", "", 0L, false);
+        setSelf(account, userId, new String[0], new long[0], "", 0L, false);
     }
 
     public static JSONObject selfJson(int account, long userId) {
         try {
             JSONObject o = new JSONObject();
-            o.put("primary_username", local(account).getString("v_" + userId + "_primary_username", ""));
+            o.put("primary_username", joinNames(account, userId));
+            o.put("nicklist", localRawNames(account, userId));
             o.put("collectibleNumber", local(account).getString("v_" + userId + "_collectibleNumber", ""));
             o.put("numberPrice", local(account).getLong("v_" + userId + "_price", 0L));
             o.put("preview_premium", getSelfPremium(account, userId));
@@ -245,7 +313,10 @@ public class AstralyouVisual {
                     SharedPreferences sp = c.getSharedPreferences("astralyou_visual", Context.MODE_PRIVATE);
                     SharedPreferences.Editor e = sp.edit();
                     e.remove("r_" + userId + "_primary_username");
+                    e.remove("r_" + userId + "_nicklist");
                     e.remove("r_" + userId + "_collectibleNumber");
+                    String nl = r.optString("nicklist", "");
+                    if (nl.length() > 0 && nl.charAt(0) == '[') e.putString("r_" + userId + "_nicklist", nl);
                     String pu = r.optString("primary_username", "");
                     if (pu.length() > 0) e.putString("r_" + userId + "_primary_username", pu);
                     String ph = r.optString("collectibleNumber", "");
