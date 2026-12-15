@@ -75,7 +75,7 @@ public class AstralyouGifts {
     public static String json(long uid, int account) {
         try {
             JSONArray a = new JSONArray();
-            for (Gift g : list(uid, true)) {
+            for (Gift g : list(uid, account)) {
                 JSONObject o = new JSONObject();
                 o.put("id", g.id);
                 o.put("t", g.title);

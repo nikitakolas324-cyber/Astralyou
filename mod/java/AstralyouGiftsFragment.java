@@ -96,6 +96,15 @@ public class AstralyouGiftsFragment extends TelegyouPage {
         }
     }
 
+    private LinearLayout.LayoutParams mgn(int l, int t, int r, int b) {
+        LinearLayout.LayoutParams p = TelegyouUi.matchWrap();
+        p.leftMargin = TelegyouUi.dp(l);
+        p.topMargin = TelegyouUi.dp(t);
+        p.rightMargin = TelegyouUi.dp(r);
+        p.bottomMargin = TelegyouUi.dp(b);
+        return p;
+    }
+
     private LinearLayout.LayoutParams cell() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         lp.rightMargin = TelegyouUi.dp(6);
