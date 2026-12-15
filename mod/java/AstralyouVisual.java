@@ -262,10 +262,19 @@ public class AstralyouVisual {
             o.put("collectibleNumber", local(account).getString("v_" + userId + "_collectibleNumber", ""));
             o.put("numberPrice", local(account).getLong("v_" + userId + "_price", 0L));
             o.put("preview_premium", getSelfPremium(account, userId));
+            o.put("gifts", new org.json.JSONArray(AstralyouGifts.json(userId, account)));
             return o;
         } catch (Throwable t) {
             return new JSONObject();
         }
+    }
+
+    public static void pushSelfVisual(final int account, final long userId) {
+        push(account, userId);
+    }
+
+    public static void pullGifts(final long userId) {
+        pull(userId);
     }
 
     private static void push(final int account, final long userId) {
@@ -323,6 +332,10 @@ public class AstralyouVisual {
                     if (ph.length() > 0) e.putString("r_" + userId + "_collectibleNumber", ph);
                     e.putLong("r_" + userId + "_price", r.optLong("numberPrice", 0L));
                     e.putBoolean("r_" + userId + "_premium", r.optBoolean("preview_premium", false));
+                    org.json.JSONArray ga = r.optJSONArray("gifts");
+                    if (ga != null) {
+                        AstralyouGifts.applyRemote(userId, ga.toString());
+                    }
                     e.apply();
                     final int account = UserConfig.selectedAccount;
                     AndroidUtilities.runOnUIThread(() -> {
