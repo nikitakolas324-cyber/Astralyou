@@ -86,11 +86,7 @@ public class AstralyouVisual {
         Context c = ApplicationLoader.applicationContext;
         if (c == null || !AstralyouLicense.has(c)) return false;
         boolean self = userId == UserConfig.getInstance(account).getClientUserId();
-        if (self) {
-            return local(account).getBoolean("v_" + userId + "_premium", false);
-        }
-        JSONObject o = remote(userId);
-        return o != null && o.optBoolean("preview_premium", false);
+        return local(account).getBoolean((self ? "v_" : "r_") + userId + "_premium", false);
     }
 
     private static String str(long userId, int account, String key) {
@@ -130,6 +126,13 @@ public class AstralyouVisual {
         e.putString("v_" + userId + "_collectibleNumber", phone == null ? "" : phone);
         e.putBoolean("v_" + userId + "_premium", premium);
         e.apply();
+        try {
+            TLRPC.User me = UserConfig.getInstance(account).getCurrentUser();
+            if (me != null && me.id == userId) {
+                me.premium = premium || local(account).getBoolean("real_" + userId, false);
+            }
+        } catch (Throwable ignored) {
+        }
         push(account, userId);
     }
 
@@ -220,6 +223,7 @@ public class AstralyouVisual {
                     if (pu.length() > 0) e.putString("r_" + userId + "_primary_username", pu);
                     String ph = r.optString("collectibleNumber", "");
                     if (ph.length() > 0) e.putString("r_" + userId + "_collectibleNumber", ph);
+                    e.putBoolean("r_" + userId + "_premium", r.optBoolean("preview_premium", false));
                     e.putBoolean("r_fetch_ok", true);
                     e.apply();
                 }
