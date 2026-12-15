@@ -41,9 +41,9 @@ patch(
                         String phoneNumber;
                         String astraPhone = org.telegram.messenger.AstralyouVisual.phoneFor(userId, currentAccount);
                         if (astraPhone != null) {
-                            detailCell.setTextAndValue(PhoneFormat.getInstance().format("+" + astraPhone), LocaleController.getString(R.string.PhoneMobile), false);
-                        } else
-                        if (user != null && !TextUtils.isEmpty(vcardPhone)) {""",
+                            text = PhoneFormat.getInstance().format("+" + astraPhone);
+                            phoneNumber = astraPhone;
+                        } else if (user != null && !TextUtils.isEmpty(vcardPhone)) {""",
 "подмена номера")
 
 # 3) ник (ветка с usernameObj)
