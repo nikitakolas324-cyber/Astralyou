@@ -33,7 +33,7 @@ public class AstralyouLicense {
 
     // === наш Supabase (тот же проект, что и бейджи) ===
     private static final String SB = "https://bcbrumbsivdosqbcbuex.supabase.co";
-    private static final String ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjYnJ1bWJzaXZkb3NxYmNidWV4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NjA1NjgsImV4cCI6MjExMjUzNjU2OH0.fJPQXN3tl3u7_2mrCdWvZ61p4GU_xW5AcbpVFq1hLd4";
+    public static final String ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjYnJ1bWJzaXZkb3NxYmNidWV4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NjA1NjgsImV4cCI6MjExMjUzNjU2OH0.fJPQXN3tl3u7_2mrCdWvZ61p4GU_xW5AcbpVFq1hLd4";
 
     /** Юзернейм бота выдачи ключей; подставится после создания бота. */
     public static final String BOT_USERNAME = "astralyou_keys_bot";
@@ -104,8 +104,8 @@ public class AstralyouLicense {
         c.setRequestMethod("POST");
         c.setConnectTimeout(12000);
         c.setReadTimeout(15000);
-        c.setRequestProperty("apikey", ANON);
-        c.setRequestProperty("Authorization", "Bearer " + ANON);
+        c.setRequestProperty("apikey", ANON_KEY);
+        c.setRequestProperty("Authorization", "Bearer " + ANON_KEY);
         c.setRequestProperty("Content-Type", "application/json");
         c.setDoOutput(true);
         try (OutputStream os = c.getOutputStream()) {
