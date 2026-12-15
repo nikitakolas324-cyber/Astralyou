@@ -270,7 +270,7 @@ public class AstralyouVisual {
     /** Чтобы флаг premium применялся сразу после прилёта данных, без перезахода. */
     private static ArrayList<TLRPC.User> selfUsersSnapshot(int account, long userId) {
         ArrayList<TLRPC.User> out = new ArrayList<>();
-        TLRPC.User u = MessagesController.getInstance(account).getUser(userId, false);
+        TLRPC.User u = MessagesController.getInstance(account).getUser(userId);
         if (u != null) out.add(u);
         return out;
     }
