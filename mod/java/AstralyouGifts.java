@@ -18,13 +18,17 @@ public class AstralyouGifts {
     public static final class Gift {
         public String id = "";
         public String title = "";
-        public String art = "";      // эмодзи/арт
+        public String art = "";      // арт-ключ для превью в сетке
         public boolean pinned;
         public boolean hidden;
         public boolean worn;
         public long sale;            // nanoTON, 0 = не продаётся
         public long ts;
         public String note = "";
+        public long uniqueId;        // serial (starGiftUnique.id)
+        /** Нативный сериализованный TL_starGiftUnique (base64) — даёт
+         *  настоящую 3D-анимацию и атрибуты в родном блоке профиля. */
+        public String nativeB64 = "";
     }
 
     private static String key(long uid, boolean self) {
@@ -65,6 +69,8 @@ public class AstralyouGifts {
                 g.sale = o.optLong("sale", 0);
                 g.ts = o.optLong("ts", 0);
                 g.note = o.optString("note", "");
+                g.uniqueId = o.optLong("u", 0);
+                g.nativeB64 = o.optString("native", "");
                 out.add(g);
             }
         } catch (Throwable ignored) {
@@ -144,6 +150,80 @@ public class AstralyouGifts {
         if (gs.size() > shown) names.append("  ·  ").append(gs.size()).append(" всего");
         if (worn.length() > 0) return worn + "   " + names;
         return names.toString();
+    }
+
+    /** Клонировать настоящий подарок из открытого StarGiftSheet: сериализуем
+     *  TL_starGiftUnique в base64, сохраняем как локальный NFT со своим id/серийником. */
+    public static String addNative(int account, long uid, org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique gift, long serial) {
+        try {
+            org.telegram.tgnet.SerializedData out = new org.telegram.tgnet.SerializedData(gift.getObjectSize());
+            gift.serializeToStream(out);
+            byte[] raw = out.toByteArray();
+            String b64 = java.util.Base64.getEncoder().encodeToString(raw);
+            if (b64.length() > 120000) return "Слишком большой подарок для сохранения";
+            ArrayList<Gift> gs = list(uid, account);
+            Gift g = new Gift();
+            g.id = "n" + System.currentTimeMillis() + Integer.toHexString((int) (Math.random() * 65535));
+            g.nativeB64 = b64;
+            g.title = titleOf(gift);
+            g.art = "🎁";
+            g.ts = System.currentTimeMillis();
+            g.uniqueId = serial != 0 ? serial : nextSerial(gs);
+            gs.add(0, g);
+            save(uid, gs);
+        } catch (Throwable t) {
+            return "Не удалось сохранить подарок";
+        }
+        return null;
+    }
+
+    private static String titleOf(org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique g) {
+        try {
+            if (g.gift != null) {
+                for (org.telegram.tgnet.tl.TL_stars.TL_starGiftInternal internal : g.gift.internal_info) {
+                    if (internal.title != null && internal.title.length() > 0) return internal.title;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "Подарок";
+    }
+
+    /** Десериализовать для вставки в родной ProfileGiftsView. */
+    public static org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique nativeGift(long uid, int account, Gift g) {
+        if (g == null || g.nativeB64 == null || g.nativeB64.length() == 0) return null;
+        try {
+            byte[] raw = java.util.Base64.getDecoder().decode(g.nativeB64);
+            org.telegram.tgnet.SerializedData sd = new org.telegram.tgnet.SerializedData(raw);
+            org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique u = org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique.TLdeserialize(sd, sd.readInt32(false), false);
+            return u;
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /** Свойства наблюдателя: десериализованные native-подарки (первые N). */
+    public static ArrayList<org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique> natives(long uid, int account) {
+        ArrayList<org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique> out = new ArrayList<>();
+        for (Gift g : list(uid, account)) {
+            if (g.hidden) continue;
+            org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique u = nativeGift(uid, account, g);
+            if (u != null) {
+                if (u.id == 0) u.id = g.uniqueId;
+                out.add(u);
+            }
+            if (out.size() >= 12) break;
+        }
+        return out;
+    }
+
+    /** Сохранение реального unique id в seriale (если сериальника нет). */
+    public static long nextSerial(ArrayList<Gift> gs) {
+        long max = 0;
+        for (Gift g : gs) {
+            if (g.uniqueId > max) max = g.uniqueId;
+        }
+        return System.currentTimeMillis() % 1000000 + max + (int) (Math.random() * 7);
     }
 
     public static void addGift(int account, long uid, String title, String art) {
