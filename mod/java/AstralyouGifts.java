@@ -285,4 +285,82 @@ public class AstralyouGifts {
             }
         });
     }
+
+    /** Найти клон в СВОЕЙ коллекции по id показанного unique-подарка. */
+    public static Gift findByOwn(long uid, int account, long shownId) {
+        if (shownId == 0) return null;
+        for (Gift g : list(uid, account)) {
+            if (g.uniqueId == shownId) return g;
+            org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique u = nativeGift(uid, account, g);
+            if (u != null && u.id == shownId) return g;
+        }
+        return null;
+    }
+
+    /** Пункт меню родного sheet дара: клон в свою коллекцию или управление им. */
+    public static void manage(android.content.Context c, int account,
+                              org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique shown, Runnable done) {
+        if (shown == null || c == null) {
+            return;
+        }
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        final Gift own = findByOwn(self, account, shown.id);
+        if (own == null) {
+            new android.app.AlertDialog.Builder(c, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Astralyou")
+                .setMessage("Добавить этот подарок в твою коллекцию? Клон сохранит настоящую 3D-анимацию, серийник и фон.")
+                .setPositiveButton("Добавить", (d, w) -> {
+                    try { addNative(account, self, shown, shown.id); } catch (Throwable ignored) { }
+                    if (done != null) done.run();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+            return;
+        }
+        final String id = own.id;
+        final boolean sale = own.sale > 0;
+        String[] items = new String[]{
+            own.worn ? "👤 Снять с ника" : "👤 Надеть у ника",
+            own.pinned ? "★ Открепить" : "★ Закрепить наверху",
+            own.hidden ? "Показать в коллекции" : "Скрыть из коллекции",
+            sale ? "🏷 Снять с продажи" : "🏷 Продать за TON…",
+            "Удалить из коллекции",
+        };
+        new android.app.AlertDialog.Builder(c, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("Astralyou · моя коллекция")
+            .setItems(items, (d, which) -> {
+                if (which == 4) {
+                    removeGift(account, self, id);
+                } else if (which == 3) {
+                    if (sale) {
+                        setSale(account, self, id, 0);
+                        if (done != null) done.run();
+                        return;
+                    }
+                    salePrompt(c, account, self, id);
+                    return;
+                } else {
+                    toggle(account, self, id, which == 0 ? "worn" : which == 1 ? "pin" : "hide");
+                }
+                if (done != null) done.run();
+            })
+            .show();
+    }
+
+    private static void salePrompt(android.content.Context c, int account, long self, String id) {
+        final android.widget.EditText e = new android.widget.EditText(c);
+        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        e.setHint("цена TON");
+        new android.app.AlertDialog.Builder(c, android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle("Продажа подарка")
+            .setView(e)
+            .setPositiveButton(android.R.string.ok, (d, w) -> {
+                double ton = 0;
+                try { ton = Double.parseDouble(e.getText().toString().replace(",", ".")); } catch (Throwable ignored) { }
+                setSale(account, self, id, ton <= 0 ? 0 : (long) (ton * 1000000000L));
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
+    }
+
 }
