@@ -107,7 +107,7 @@ elif d.count(a3) != 1:
     print("WARNING tab: условие =", d.count(a3))
 else:
     d = d.replace(a3, '''        boolean hasGifts = giftsContainer != null && (userInfo != null && userInfo.stargifts_count > 0 || info != null && info.stargifts_count > 0
-                || org.telegram.messenger.AstralyouGifts.tabVisible(dialog_id, parentFragment != null ? parentFragment.getCurrentAccount() : UserConfig.selectedAccount));''', 1)
+                || org.telegram.messenger.AstralyouGifts.tabVisible(dialog_id, UserConfig.selectedAccount));''', 1)
     open(SML, "w", encoding="utf-8").write(d)
     print("tab: видимость расширена")
 PYDONE
