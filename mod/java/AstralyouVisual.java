@@ -445,6 +445,26 @@ public class AstralyouVisual {
         });
     }
 
+    /** Превью получателя: tg id по @username/числу; null — не найдено. Колбэк в UI. */
+    public static void resolvePeer(final int account, final String to, final java.util.function.Consumer<Long> cb) {
+        new Thread(() -> {
+            long id = 0L;
+            try {
+                String r = to == null ? "" : to.trim().toLowerCase(java.util.Locale.US).replace("@", "");
+                if (r.matches("[0-9]{1,19}")) id = Long.parseLong(r);
+                else if (r.matches("[a-z0-9_]{4,32}")) id = resolveUsername(account, r);
+            } catch (Throwable ignored) {
+            }
+            final Long out = id > 0 ? id : null;
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    if (cb != null) cb.accept(out);
+                } catch (Throwable ignored) {
+                }
+            });
+        }, "astralyou-resolve").start();
+    }
+
     private static long resolveUsername(int account, String uname) {
         final java.util.concurrent.CountDownLatch lk = new java.util.concurrent.CountDownLatch(1);
         final long[] out = {0L};
