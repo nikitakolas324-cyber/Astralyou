@@ -21,7 +21,7 @@ else:
     v = v.replace(anchor, anchor + '''
         try {
             if (org.telegram.messenger.AstralyouLicense.has(getContext())) {
-                long astrViewer = dialogId > 0 ? dialogId : UserConfig.getInstance(currentAccount).getClientUserId();
+                long astrViewer = dialogId > 0 ? dialogId : org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
                 for (TL_stars.TL_starGiftUnique au : org.telegram.messenger.AstralyouGifts.natives(astrViewer, currentAccount)) {
                     final Gift agift = new Gift(au);
                     if (!giftIds.contains(agift.id)) {

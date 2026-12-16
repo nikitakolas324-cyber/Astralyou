@@ -179,11 +179,7 @@ public class AstralyouGifts {
 
     private static String titleOf(org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique g) {
         try {
-            if (g.gift != null) {
-                for (org.telegram.tgnet.tl.TL_stars.TL_starGiftInternal internal : g.gift.internal_info) {
-                    if (internal.title != null && internal.title.length() > 0) return internal.title;
-                }
-            }
+            if (g.slug != null && g.slug.length() > 0) return g.slug;
         } catch (Throwable ignored) {
         }
         return "Подарок";
@@ -195,8 +191,10 @@ public class AstralyouGifts {
         try {
             byte[] raw = java.util.Base64.getDecoder().decode(g.nativeB64);
             org.telegram.tgnet.SerializedData sd = new org.telegram.tgnet.SerializedData(raw);
-            org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique u = org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique.TLdeserialize(sd, sd.readInt32(false), false);
-            return u;
+            org.telegram.tgnet.tl.TL_stars.StarGift obj = org.telegram.tgnet.tl.TL_stars.StarGift.TLdeserialize(sd, sd.readInt32(false), false);
+            if (obj instanceof org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique) {
+                return (org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique) obj;
+            }
         } catch (Throwable ignored) {
         }
         return null;
