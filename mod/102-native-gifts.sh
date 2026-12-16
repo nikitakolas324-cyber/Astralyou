@@ -44,7 +44,7 @@ elif h.count(a2) != 1:
     print("WARNING native: якорь листа =", h.count(a2))
 else:
     ins = a2 + '''
-            .addIf(getUniqueGift() != null, R.drawable.menu_gift org.telegram.messenger.TelegyouLang.t("\\u0412 \\u043a\\u043e\\u043b\\u043b\\u0435\\u043a\\u0446\\u0438\\u044e Astralyou"), () -> {
+            .addIf(getUniqueGift() != null, R.drawable.menu_gift, org.telegram.messenger.TelegyouLang.t("\\u0412 \\u043a\\u043e\\u043b\\u043b\\u0435\\u043a\\u0446\\u0438\\u044e Astralyou"), () -> {
                 String err = org.telegram.messenger.AstralyouGifts.addNative(currentAccount, UserConfig.getInstance(currentAccount).getClientUserId(), getUniqueGift(), 0);
                 if (getBulletinFactory() != null) {
                     getBulletinFactory().createSimpleBulletin(R.raw.contact_check, err == null ? org.telegram.messenger.TelegyouLang.t("\\u041f\\u043e\\u0434\\u0430\\u0440\\u043e\\u043a \\u0432 \\u043a\\u043e\\u043b\\u043b\\u0435\\u043a\\u0446\\u0438\\u0438") : err).show();
