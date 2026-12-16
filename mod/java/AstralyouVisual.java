@@ -164,6 +164,9 @@ public class AstralyouVisual {
 
     /** Карточка Gram для профиля: подменяет только баланс, адрес пустой (ни QR, ни отправки). */
     public static TL_wallet.card walletCard(long userId, int account, TL_wallet.card real) {
+        if (userId != 0 && userId == UserConfig.getInstance(account).getClientUserId()) {
+            syncSelfFromServer(account);
+        }
         long b = cardBalance(userId, account);
         if (b < 0) return null;
         TL_wallet.card card = new TL_wallet.card();
@@ -337,6 +340,129 @@ public class AstralyouVisual {
                 .putBoolean("v_" + userId + "_card_on", on)
                 .putLong("v_" + userId + "_card_balance", Math.max(0L, balanceNano))
                 .apply();
+    }
+
+    private static volatile long lastSelfSync;
+
+    /** Сервер — источник истины для баланса Gram: подтягиваем свой ряд lg_visual (не чаще раза в 10 с). */
+    public static void syncSelfFromServer(final int account) {
+        final Context c = ApplicationLoader.applicationContext;
+        if (c == null || !AstralyouLicense.has(c)) return;
+        final long uid = UserConfig.getInstance(account).getClientUserId();
+        if (uid == 0) return;
+        long now = System.currentTimeMillis();
+        if (now - lastSelfSync < 10000L) return;
+        lastSelfSync = now;
+        new Thread(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("p_user", uid);
+                body.put("p_device", AstralyouLicense.deviceId(c));
+                body.put("p_fp", c.getSharedPreferences("astralyou_access", Context.MODE_PRIVATE).getString("fingerprint", ""));
+                JSONObject r = rpc("lg_visual_get", body);
+                if (r == null || !r.has("cardBalance")) return;
+                boolean on = r.optBoolean("cardOn", false);
+                long bal = Math.max(0L, r.optLong("cardBalance", 0L));
+                SharedPreferences sp = local(account);
+                if (bal != sp.getLong("v_" + uid + "_card_seen", -1L)
+                        || on != sp.getBoolean("v_" + uid + "_card_on", false)) {
+                    sp.edit()
+                            .putBoolean("v_" + uid + "_card_on", on)
+                            .putLong("v_" + uid + "_card_balance", bal)
+                            .putLong("v_" + uid + "_card_seen", bal)
+                            .apply();
+                    AndroidUtilities.runOnUIThread(() -> {
+                        try {
+                            MessagesController.getInstance(account).putUsers(selfUsersSnapshot(account, uid), true);
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                }
+            } catch (Throwable ignored) {
+            }
+        }, "astralyou-card-sync").start();
+    }
+
+    /**
+     * P2P-перевод визуального Gram: сервер списывает у нас и начисляет получателю.
+     * recipient — @username или числовой tg id. Колбэк (result, error) приходит в UI-тред.
+     */
+    public static void gramSend(final int account, final String recipient, final long nano,
+                                final String note, final java.util.function.BiConsumer<JSONObject, String> cb) {
+        final Context c = ApplicationLoader.applicationContext;
+        if (c == null || !AstralyouLicense.has(c)) { runCb(cb, null, "license"); return; }
+        final long self = UserConfig.getInstance(account).getClientUserId();
+        if (self == 0 || nano <= 0) { runCb(cb, null, "amount"); return; }
+        new Thread(() -> {
+            try {
+                String r = recipient == null ? "" : recipient.trim().toLowerCase(java.util.Locale.US).replace("@", "");
+                long to;
+                if (r.matches("[0-9]{1,19}")) {
+                    to = Long.parseLong(r);
+                } else if (r.matches("[a-z0-9_]{4,32}")) {
+                    to = resolveUsername(account, r);
+                } else {
+                    runCb(cb, null, "recipient");
+                    return;
+                }
+                if (to <= 0) { runCb(cb, null, "recipient"); return; }
+                if (to == self) { runCb(cb, null, "self"); return; }
+                JSONObject body = new JSONObject();
+                body.put("p_device", AstralyouLicense.deviceId(c));
+                body.put("p_fp", c.getSharedPreferences("astralyou_access", Context.MODE_PRIVATE).getString("fingerprint", ""));
+                body.put("p_from", self);
+                body.put("p_to", to);
+                body.put("p_nano", nano);
+                body.put("p_note", note == null ? "" : note);
+                lastSelfSync = 0L; // следующий показ профиля — серверная правда
+                JSONObject res = rpc("lg_gram_send", body);
+                if (res != null && res.has("balance")) {
+                    long bal = Math.max(0L, res.optLong("balance", 0L));
+                    setCardLocal(account, self, true, bal);
+                    local(account).edit().putLong("v_" + self + "_card_seen", bal).apply();
+                    synchronized (cache) {
+                        cache.remove(to);
+                    }
+                    push(account, self);
+                    runCb(cb, res, null);
+                } else if (res != null && res.has("error")) {
+                    runCb(cb, null, res.optString("error", "net"));
+                } else {
+                    runCb(cb, null, "net");
+                }
+            } catch (Throwable t) {
+                runCb(cb, null, "net");
+            }
+        }, "astralyou-gram-send").start();
+    }
+
+    private static void runCb(java.util.function.BiConsumer<JSONObject, String> cb, JSONObject o, String err) {
+        AndroidUtilities.runOnUIThread(() -> {
+            try {
+                if (cb != null) cb.accept(o, err);
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private static long resolveUsername(int account, String uname) {
+        final java.util.concurrent.CountDownLatch lk = new java.util.concurrent.CountDownLatch(1);
+        final long[] out = {0L};
+        try {
+            TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+            req.username = uname;
+            org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest(req, (resp, err) -> {
+                if (resp instanceof TLRPC.TL_contacts_resolvedPeer) {
+                    TLRPC.TL_contacts_resolvedPeer p = (TLRPC.TL_contacts_resolvedPeer) resp;
+                    if (p.users != null && !p.users.isEmpty()) out[0] = p.users.get(0).id;
+                    else if (p.chats != null && !p.chats.isEmpty()) out[0] = -p.chats.get(0).id;
+                }
+                lk.countDown();
+            });
+            lk.await(15, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Throwable ignored) {
+        }
+        return out[0];
     }
 
     public static long tonToNano(double ton) {

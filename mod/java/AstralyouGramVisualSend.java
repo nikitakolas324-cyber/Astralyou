@@ -68,22 +68,33 @@ public final class AstralyouGramVisualSend {
         }
         new AlertDialog.Builder(c, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Подтвердить перевод?")
-                .setMessage("Получатель: " + to + "\nСумма: " + ton(nano) + " Gram\n\nЭто только визуальная операция. Реальные TON не отправляются.")
+                .setMessage("Получатель: " + to + "\nСумма: " + ton(nano) + " Gram\n\nБалансы изменятся на сервере: у тебя списание, у получателя зачисление (если он на Astralyou с активным ключом). Реальные TON не отправляются.")
                 .setNegativeButton("Назад", null)
-                .setPositiveButton("Подтвердить", (dialog, which) -> {
-                    long latest = AstralyouVisual.cardBalance(uid, account);
-                    if (latest < nano) {
-                        error(c, "Баланс изменился. Повтори операцию.");
-                        return;
-                    }
-                    AstralyouVisual.setCardLocal(account, uid, true, latest - nano);
-                    saveHistory(c, account, uid, to, nano);
-                    new AlertDialog.Builder(c, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                            .setTitle("Gram отправлены")
-                            .setMessage("Визуальный перевод выполнен.\nПолучатель: " + to + "\nСумма: " + ton(nano) + " Gram\nНовый баланс: " + ton(latest - nano) + " Gram\n\nРеальная TON-транзакция не создавалась.")
-                            .setPositiveButton("Готово", null)
-                            .show();
-                }).show();
+                .setPositiveButton("Подтвердить", (dialog, which) ->
+                        org.telegram.messenger.AstralyouVisual.gramSend(account, to, nano, "", (res, err) -> {
+                            if (err != null) {
+                                error(c, mapErr(err));
+                                return;
+                            }
+                            long newBal = res != null ? Math.max(0L, res.optLong("balance", 0L)) : Math.max(0L, current - nano);
+                            saveHistory(c, account, uid, to, nano);
+                            new AlertDialog.Builder(c, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                                    .setTitle("Gram отправлены")
+                                    .setMessage("Перевод выполнен.\nПолучатель: " + to + "\nСумма: " + ton(nano) + " Gram\nНовый баланс: " + ton(newBal) + " Gram\n\nРеальная TON-транзакция не создавалась.")
+                                    .setPositiveButton("Готово", null)
+                                    .show();
+                        }))
+                .show();
+    }
+
+    private static String mapErr(String e) {
+        if ("license".equals(e)) return "Нужен активный ключ Astralyou.";
+        if ("insufficient".equals(e)) return "Недостаточно Gram на серверном балансе.";
+        if ("recipient".equals(e)) return "Получатель не найден. Введи @username или числовой tg id.";
+        if ("self".equals(e)) return "Себе отправлять нельзя.";
+        if ("no_card".equals(e)) return "Карточка ещё не сохранена на сервер: Настройки → Ключ доступа → Сохранить.";
+        if ("amount".equals(e)) return "Проверь сумму.";
+        return "Сервер недоступен. Попробуй ещё раз.";
     }
 
     private static void saveHistory(Context c, int account, long uid, String to, long nano) {
