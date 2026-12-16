@@ -363,4 +363,34 @@ public class AstralyouGifts {
             .show();
     }
 
+
+    /** Родные обёртки SavedStarGift для вставки в GiftsList (сетка таба). */
+    public static ArrayList<org.telegram.tgnet.tl.TL_stars.SavedStarGift> savedNatives(long uid, int account) {
+        ArrayList<org.telegram.tgnet.tl.TL_stars.SavedStarGift> out = new ArrayList<>();
+        for (Gift g : list(uid, account)) {
+            if (g.hidden) continue;
+            org.telegram.tgnet.tl.TL_stars.TL_starGiftUnique u = nativeGift(uid, account, g);
+            if (u == null) continue;
+            if (u.id == 0) u.id = g.uniqueId;
+            org.telegram.tgnet.tl.TL_stars.TL_savedStarGift sg = new org.telegram.tgnet.tl.TL_stars.TL_savedStarGift();
+            sg.gift = u;
+            sg.date = g.ts > 0 ? (int) (g.ts / 1000L) : (int) (System.currentTimeMillis() / 1000L);
+            sg.pinned_to_top = g.pinned;
+            sg.unsaved = false;
+            sg.name_hidden = false;
+            out.add(sg);
+        }
+        return out;
+    }
+
+    /** Показывать ли таб «Подарки» для профиля dialogId (учитывая локальную коллекцию). */
+    public static boolean tabVisible(long dialogId, int account) {
+        if (dialogId < 0) return false;
+        if (!AstralyouLicense.has(ApplicationLoader.applicationContext)) return false;
+        long owner = dialogId > 0 ? dialogId : UserConfig.getInstance(account).getClientUserId();
+        for (Gift g : list(owner, account)) {
+            if (!g.hidden && g.nativeB64 != null && g.nativeB64.length() > 0) return true;
+        }
+        return false;
+    }
 }
