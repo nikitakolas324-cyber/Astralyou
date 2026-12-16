@@ -32,7 +32,9 @@ public class TelegyouKeyFragment extends TelegyouPage {
     private TextView info, vstate;
     private EditText keyInput, unDraft, priceDraft, phField, phPrice;
     private LinearLayout chips;
-    private TextView premBtn;
+    private TextView premBtn, cardBtn, starsBtn;
+    private EditText cardField, starsField;
+    private boolean cardOn, starsOn;
     private volatile boolean busy;
     private final ArrayList<String> names = new ArrayList<>();
     private final ArrayList<Long> prices = new ArrayList<>();
@@ -144,6 +146,39 @@ public class TelegyouKeyFragment extends TelegyouPage {
         });
         vc.addView(premBtn, mgn(0, 0, 0, 10));
 
+        vc.addView(TelegyouUi.text(c, TelegyouLang.t("Карточка Gram в профиле (баланс, TON)"), 13, 0xB3FFFFFF, false), mgn(0, 2, 0, 4));
+        cardOn = AstralyouVisual.getSelfCardOn(currentAccount, uid);
+        long cardNano = AstralyouVisual.getSelfCardBalance(currentAccount, uid);
+        cardField = input(c, InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL, "TON",
+                cardNano > 0 ? trim0(AstralyouVisual.nanoToTon(cardNano)) : null);
+        cardBtn = btn(c, (cardOn ? "\u25C6 " : "\u25C7 ") + TelegyouLang.t("Показывать карточку"), cardOn, v -> {
+            cardOn = !cardOn;
+            cardBtn.setText((cardOn ? "\u25C6 " : "\u25C7 ") + TelegyouLang.t("Показывать карточку"));
+            cardBtn.setBackground(cardOn ? TelegyouUi.accentGrad(23) : TelegyouUi.glass(23));
+        });
+        LinearLayout cardRow = hrow(c);
+        LinearLayout.LayoutParams g4 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        g4.rightMargin = TelegyouUi.dp(6);
+        cardRow.addView(cardField, g4);
+        cardRow.addView(cardBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f));
+        vc.addView(cardRow, mgn(0, 0, 0, 10));
+
+        vc.addView(TelegyouUi.text(c, TelegyouLang.t("Баланс звёзд (показ только у тебя)"), 13, 0xB3FFFFFF, false), mgn(0, 2, 0, 4));
+        starsOn = AstralyouVisual.getSelfStarsOn(currentAccount, uid);
+        long starsNow = AstralyouVisual.getSelfStarsBalance(currentAccount, uid);
+        starsField = input(c, InputType.TYPE_CLASS_NUMBER, "\u2B50", starsNow > 0 ? String.valueOf(starsNow) : null);
+        starsBtn = btn(c, (starsOn ? "\u25C6 " : "\u25C7 ") + TelegyouLang.t("Показывать баланс"), starsOn, v -> {
+            starsOn = !starsOn;
+            starsBtn.setText((starsOn ? "\u25C6 " : "\u25C7 ") + TelegyouLang.t("Показывать баланс"));
+            starsBtn.setBackground(starsOn ? TelegyouUi.accentGrad(23) : TelegyouUi.glass(23));
+        });
+        LinearLayout starsRow = hrow(c);
+        LinearLayout.LayoutParams g5 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        g5.rightMargin = TelegyouUi.dp(6);
+        starsRow.addView(starsField, g5);
+        starsRow.addView(starsBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f));
+        vc.addView(starsRow, mgn(0, 0, 0, 10));
+
         LinearLayout row2 = hrow(c);
         row2.addView(btn(c, TelegyouLang.t("Сохранить"), true, v -> saveVisual(c, uid)), weight(8));
         row2.addView(btn(c, TelegyouLang.t("Сбросить всё"), false, v -> {
@@ -153,6 +188,14 @@ public class TelegyouKeyFragment extends TelegyouPage {
             phField.setText("");
             phPrice.setText("");
             premium = false;
+            starsOn = false;
+            starsField.setText("");
+            starsBtn.setText("\u25C7 " + TelegyouLang.t("Показывать баланс"));
+            starsBtn.setBackground(TelegyouUi.glass(23));
+            cardOn = false;
+            cardField.setText("");
+            cardBtn.setText("\u25C7 " + TelegyouLang.t("Показывать карточку"));
+            cardBtn.setBackground(TelegyouUi.glass(23));
             premBtn.setText("☆ " + TelegyouLang.t("Визуальный Premium"));
             premBtn.setBackground(TelegyouUi.glass(23));
             renderChips(unDraft.getContext());
@@ -266,6 +309,13 @@ public class TelegyouKeyFragment extends TelegyouPage {
         String[] arr = names.toArray(new String[0]);
         long[] pr = new long[prices.size()];
         for (int i = 0; i < pr.length; i++) pr[i] = prices.get(i);
+        AstralyouVisual.setCardLocal(currentAccount, uid, cardOn, parseTon(cardField));
+        long starsVal = 0;
+        try {
+            starsVal = Long.parseLong(starsField.getText().toString().trim());
+        } catch (Throwable ignored) {
+        }
+        AstralyouVisual.setStarsLocal(currentAccount, uid, starsOn, starsVal);
         AstralyouVisual.setSelf(currentAccount, uid, arr, pr, ph, parseTon(phPrice), premium);
         vstate.setText(TelegyouLang.t("Сохранено и отправлено на сервер"));
     }

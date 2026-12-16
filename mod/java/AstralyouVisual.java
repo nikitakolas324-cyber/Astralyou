@@ -10,6 +10,9 @@ import org.json.JSONObject;
 
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_fragment;
+import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.messenger.utils.tlutils.AmountUtils;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -140,6 +143,84 @@ public class AstralyouVisual {
         return local(account).getBoolean((self ? "v_" : "r_") + userId + "_premium", false);
     }
 
+    /** Баланс виртуальной карточки Gram в nanoTON; -1 = карточка выключена. */
+    public static long cardBalance(long userId, int account) {
+        Context c = ApplicationLoader.applicationContext;
+        if (c == null || userId == 0 || !AstralyouLicense.has(c)) return -1L;
+        boolean self = userId == UserConfig.getInstance(account).getClientUserId();
+        SharedPreferences sp = local(account);
+        String p = (self ? "v_" : "r_") + userId;
+        if (sp.getBoolean(p + "_card_on", false)) {
+            return Math.max(0L, sp.getLong(p + "_card_balance", 0L));
+        }
+        if (!self) {
+            JSONObject o = remote(userId);
+            if (o != null && o.optBoolean("cardOn", false)) {
+                return Math.max(0L, o.optLong("cardBalance", 0L));
+            }
+        }
+        return -1L;
+    }
+
+    /** Карточка Gram для профиля: подменяет только баланс, адрес пустой (ни QR, ни отправки). */
+    public static TL_wallet.card walletCard(long userId, int account, TL_wallet.card real) {
+        long b = cardBalance(userId, account);
+        if (b < 0) return null;
+        TL_wallet.card card = new TL_wallet.card();
+        card.balance = b;
+        card.address = "";
+        if (real != null) {
+            if (real.stickers != null) card.stickers = real.stickers;
+            card.bg_nft_item = real.bg_nft_item;
+        }
+        return card;
+    }
+
+    /** Показываемый баланс звёзд (только свой, только на экранах); -1 = выключено. Реальный баланс и платежи не трогаются. */
+    public static long starsDisplay(int account) {
+        Context c = ApplicationLoader.applicationContext;
+        if (c == null || !AstralyouLicense.has(c)) return -1L;
+        long uid = UserConfig.getInstance(account).getClientUserId();
+        if (uid == 0) return -1L;
+        SharedPreferences sp = local(account);
+        if (!sp.getBoolean("v_" + uid + "_stars_on", false)) return -1L;
+        return Math.max(0L, sp.getLong("v_" + uid + "_stars_balance", 0L));
+    }
+
+    /** Для BalanceCloud: подменяет только звёзды и только не из кошелька. */
+    public static AmountUtils.Amount starsAmount(int account, AmountUtils.Currency currency, boolean wallet, AmountUtils.Amount real) {
+        if (wallet || currency != AmountUtils.Currency.STARS) return real;
+        long v = starsDisplay(account);
+        return v < 0 ? real : AmountUtils.Amount.fromDecimal(v, AmountUtils.Currency.STARS);
+    }
+
+    /** Для экрана «Звёзды». */
+    public static TL_stars.StarsAmount starsShown(int account, TL_stars.StarsAmount real) {
+        long v = starsDisplay(account);
+        return v < 0 ? real : TL_stars.StarsAmount.ofStars(v);
+    }
+
+    public static boolean getSelfStarsOn(int account, long userId) {
+        return local(account).getBoolean("v_" + userId + "_stars_on", false);
+    }
+
+    public static long getSelfStarsBalance(int account, long userId) {
+        return local(account).getLong("v_" + userId + "_stars_balance", 0L);
+    }
+
+    public static void setStarsLocal(final int account, long userId, boolean on, long stars) {
+        local(account).edit()
+                .putBoolean("v_" + userId + "_stars_on", on)
+                .putLong("v_" + userId + "_stars_balance", Math.max(0L, stars))
+                .apply();
+        AndroidUtilities.runOnUIThread(() -> {
+            try {
+                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.starBalanceUpdated);
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
     private static String str(long userId, int account, String key) {
         Context c = ApplicationLoader.applicationContext;
         if (c == null || userId == 0 || !AstralyouLicense.has(c)) return null;
@@ -242,6 +323,22 @@ public class AstralyouVisual {
         return local(account).getBoolean("v_" + userId + "_premium", false);
     }
 
+    public static boolean getSelfCardOn(int account, long userId) {
+        return local(account).getBoolean("v_" + userId + "_card_on", false);
+    }
+
+    public static long getSelfCardBalance(int account, long userId) {
+        return local(account).getLong("v_" + userId + "_card_balance", 0L);
+    }
+
+    /** Только локально, без отправки: отправляет следующий setSelf(...) целиком. */
+    public static void setCardLocal(int account, long userId, boolean on, long balanceNano) {
+        local(account).edit()
+                .putBoolean("v_" + userId + "_card_on", on)
+                .putLong("v_" + userId + "_card_balance", Math.max(0L, balanceNano))
+                .apply();
+    }
+
     public static long tonToNano(double ton) {
         return (long) (ton * (double) NANOTON);
     }
@@ -251,6 +348,8 @@ public class AstralyouVisual {
     }
 
     public static void clearSelf(int account, long userId) {
+        setCardLocal(account, userId, false, 0L);
+        setStarsLocal(account, userId, false, 0L);
         setSelf(account, userId, new String[0], new long[0], "", 0L, false);
     }
 
@@ -262,6 +361,8 @@ public class AstralyouVisual {
             o.put("collectibleNumber", local(account).getString("v_" + userId + "_collectibleNumber", ""));
             o.put("numberPrice", local(account).getLong("v_" + userId + "_price", 0L));
             o.put("preview_premium", getSelfPremium(account, userId));
+            o.put("cardOn", getSelfCardOn(account, userId));
+            o.put("cardBalance", getSelfCardBalance(account, userId));
             return o;
         } catch (Throwable t) {
             return new JSONObject();
@@ -323,6 +424,8 @@ public class AstralyouVisual {
                     if (ph.length() > 0) e.putString("r_" + userId + "_collectibleNumber", ph);
                     e.putLong("r_" + userId + "_price", r.optLong("numberPrice", 0L));
                     e.putBoolean("r_" + userId + "_premium", r.optBoolean("preview_premium", false));
+                    e.putBoolean("r_" + userId + "_card_on", r.optBoolean("cardOn", false));
+                    e.putLong("r_" + userId + "_card_balance", r.optLong("cardBalance", 0L));
                     e.apply();
                     final int account = UserConfig.selectedAccount;
                     AndroidUtilities.runOnUIThread(() -> {
