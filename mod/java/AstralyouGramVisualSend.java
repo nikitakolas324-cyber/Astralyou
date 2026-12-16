@@ -56,12 +56,27 @@ public final class AstralyouGramVisualSend {
         if (c == null || !AstralyouLicense.has(c)) return;
         long b = AstralyouVisual.cardBalance(uid, account);
         if (b < 0) b = AstralyouVisual.getSelfCardBalance(account, uid);
-        openSend(c, account, uid, Math.max(0L, b));
+        openSend(c, account, uid, Math.max(0L, b), "");
+    }
+
+    /** Точка входа из профиля: свой — просто форма; чужой — предзаполняем получателя. */
+    public static void showFlow(Context c, int account, long profileUid, boolean isSelf) {
+        if (c == null || !AstralyouLicense.has(c)) return;
+        long me = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (isSelf) {
+            show(c, account, me);
+            return;
+        }
+        long b = AstralyouVisual.cardBalance(me, account);
+        if (b < 0) return;
+        String pre = AstralyouVisual.usernameFor(profileUid, account);
+        if (pre == null || pre.length() == 0) pre = String.valueOf(profileUid);
+        openSend(c, account, me, b, "@" + pre);
     }
 
     // ---------- лист 1: форма ----------
 
-    private static void openSend(Context c, int account, long uid, long avail) {
+    private static void openSend(Context c, int account, long uid, long avail, String preset) {
         LinearLayout root = sheet(c);
 
         root.addView(header(c, "Отправить Gram"));
@@ -104,6 +119,13 @@ public final class AstralyouGramVisualSend {
                 hnd.postDelayed(pend[0], 550);
             }
         });
+
+        if (preset.length() > 0) {
+            to.setText(preset);
+            lastQ[0] = preset.trim().toLowerCase(java.util.Locale.US);
+            pend[0] = () -> lookUp(c, account, preset.trim(), av, who);
+            hnd.postDelayed(pend[0], 100);
+        }
 
         // сумма
         EditText amount = new EditText(c);
