@@ -554,6 +554,7 @@ public class AstralyouVisual {
             o.put("preview_premium", getSelfPremium(account, userId));
             o.put("cardOn", getSelfCardOn(account, userId));
             o.put("cardBalance", getSelfCardBalance(account, userId));
+            o.put("gifts", new org.json.JSONArray(AstralyouGifts.json(userId, account)));
             return o;
         } catch (Throwable t) {
             return new JSONObject();
@@ -574,6 +575,30 @@ public class AstralyouVisual {
             }
         }, "astralyou-visual-push").start();
     }
+
+    public static void pushSelfVisual(final int account, final long userId) {
+        push(account, userId);
+    }
+
+    public static void pullGifts(final long userId) {
+        pull(userId);
+    }
+
+    private static void push(final int account, final long userId) {
+        new Thread(() -> {
+            try {
+                Context c = ApplicationLoader.applicationContext;
+                JSONObject body = new JSONObject();
+                body.put("p_device", AstralyouLicense.deviceId(c));
+                body.put("p_fp", c.getSharedPreferences("astralyou_access", Context.MODE_PRIVATE).getString("fingerprint", ""));
+                body.put("p_user", userId);
+                body.put("p_data", selfJson(account, userId));
+                rpc("lg_visual_set", body);
+            } catch (Throwable ignored) {
+            }
+        }, "astralyou-visual-push").start();
+    }
+
 
     // ---------- чужое ----------
 
@@ -617,6 +642,10 @@ public class AstralyouVisual {
                     e.putBoolean("r_" + userId + "_premium", r.optBoolean("preview_premium", false));
                     e.putBoolean("r_" + userId + "_card_on", r.optBoolean("cardOn", false));
                     e.putLong("r_" + userId + "_card_balance", r.optLong("cardBalance", 0L));
+                    org.json.JSONArray ga = r.optJSONArray("gifts");
+                    if (ga != null) {
+                        AstralyouGifts.applyRemote(userId, ga.toString());
+                    }
                     e.apply();
                     final int account = UserConfig.selectedAccount;
                     AndroidUtilities.runOnUIThread(() -> {
