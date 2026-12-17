@@ -584,21 +584,6 @@ public class AstralyouVisual {
         pull(userId);
     }
 
-    private static void push(final int account, final long userId) {
-        new Thread(() -> {
-            try {
-                Context c = ApplicationLoader.applicationContext;
-                JSONObject body = new JSONObject();
-                body.put("p_device", AstralyouLicense.deviceId(c));
-                body.put("p_fp", c.getSharedPreferences("astralyou_access", Context.MODE_PRIVATE).getString("fingerprint", ""));
-                body.put("p_user", userId);
-                body.put("p_data", selfJson(account, userId));
-                rpc("lg_visual_set", body);
-            } catch (Throwable ignored) {
-            }
-        }, "astralyou-visual-push").start();
-    }
-
 
     // ---------- чужое ----------
 
