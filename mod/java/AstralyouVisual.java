@@ -342,6 +342,51 @@ public class AstralyouVisual {
                 .apply();
     }
 
+    /** Визуальный Premium без настоящего: сервер эмодзи-статус не примет, поэтому выбор держим локально. */
+    private static boolean visualOnlyPremium(int account, long uid) {
+        Context c = ApplicationLoader.applicationContext;
+        if (c == null || uid == 0 || !AstralyouLicense.has(c)) return false;
+        SharedPreferences sp = local(account);
+        return sp.getBoolean("v_" + uid + "_premium", false) && !sp.getBoolean("real_" + uid, false);
+    }
+
+    /** true = статус сохранён локально, запрос на сервер слать не нужно. */
+    public static boolean saveEmojiStatus(int account, org.telegram.tgnet.TLRPC.EmojiStatus status) {
+        long uid = UserConfig.getInstance(account).getClientUserId();
+        if (!visualOnlyPremium(account, uid)) return false;
+        SharedPreferences.Editor e = local(account).edit();
+        if (status instanceof org.telegram.tgnet.TLRPC.TL_emojiStatus) {
+            org.telegram.tgnet.TLRPC.TL_emojiStatus st = (org.telegram.tgnet.TLRPC.TL_emojiStatus) status;
+            e.putLong("v_" + uid + "_estatus", st.document_id).putInt("v_" + uid + "_estatus_until", st.until);
+        } else if (status == null || status instanceof org.telegram.tgnet.TLRPC.TL_emojiStatusEmpty) {
+            e.remove("v_" + uid + "_estatus").remove("v_" + uid + "_estatus_until");
+        } else {
+            return false; // коллекционный и прочие остаются как были
+        }
+        e.apply();
+        return true;
+    }
+
+    /** Возвращает локально выбранный статус поверх серверного (только для себя при визуальном Premium). */
+    public static org.telegram.tgnet.TLRPC.EmojiStatus restoreEmojiStatus(int account, long uid, org.telegram.tgnet.TLRPC.EmojiStatus current) {
+        if (uid == 0 || uid != UserConfig.getInstance(account).getClientUserId() || !visualOnlyPremium(account, uid)) return current;
+        SharedPreferences sp = local(account);
+        long doc = sp.getLong("v_" + uid + "_estatus", 0L);
+        if (doc == 0L) return current;
+        int until = sp.getInt("v_" + uid + "_estatus_until", 0);
+        if (until != 0 && until <= (int) (System.currentTimeMillis() / 1000L)) {
+            sp.edit().remove("v_" + uid + "_estatus").remove("v_" + uid + "_estatus_until").apply();
+            return current;
+        }
+        org.telegram.tgnet.TLRPC.TL_emojiStatus st = new org.telegram.tgnet.TLRPC.TL_emojiStatus();
+        st.document_id = doc;
+        if (until != 0) {
+            st.until = until;
+            st.flags |= 1;
+        }
+        return st;
+    }
+
     private static volatile long lastSelfSync;
 
     /** Сервер — источник истины для баланса Gram: подтягиваем свой ряд lg_visual (не чаще раза в 10 с). */
